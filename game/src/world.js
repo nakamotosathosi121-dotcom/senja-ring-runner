@@ -1,7 +1,7 @@
 // world.js — dunia prosedural: terrain heightfield, cincin, landasan, pohon, awan.
 // Semua dari seed tetap (CFG.worldSeed) → sama di tiap run & tiap screenshot.
 import { CFG } from './config.js';
-import { mulberry32, smoothNoise2 } from './rng.js';
+import { mulberry32, smoothNoise2, hash2 } from './rng.js';
 
 // Tinggi terrain (meter) di (x, z). Laut = 0. Pulau utama di sekitar landasan,
 // pulau-pulau kecil tersebar; bukit naik ke utara & timur.
@@ -25,15 +25,43 @@ export function groundHeight(x, z) {
   return Math.max(0, h);
 }
 
+export function mixHex(a, b, t) {
+  const pa = parseInt(a.slice(1), 16);
+  const pb = parseInt(b.slice(1), 16);
+  const r = Math.round(((pa >> 16) & 255) + (((pb >> 16) & 255) - ((pa >> 16) & 255)) * t);
+  const g = Math.round(((pa >> 8) & 255) + (((pb >> 8) & 255) - ((pa >> 8) & 255)) * t);
+  const bl = Math.round((pa & 255) + ((pb & 255) - (pa & 255)) * t);
+  return `#${((r << 16) | (g << 8) | bl).toString(16).padStart(6, '0')}`;
+}
+
+// Terangkan/gelapkan warna hex dengan faktor f (1 = sama).
+export function shadeHex(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.max(0, Math.round(((n >> 16) & 255) * f)));
+  const g = Math.min(255, Math.max(0, Math.round(((n >> 8) & 255) * f)));
+  const b = Math.min(255, Math.max(0, Math.round((n & 255) * f)));
+  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
+}
+
 // Warna terrain dari ketinggian: pasir pantai → sawah → bukit.
+// Transisi DIBLEND (bukan ambang keras) + variasi butir halus — ambang keras
+// dulu membuat garis/teras bertingkat di render per-kolom (v1 shot 3).
 export function groundColor(h, x, z) {
   const P = CFG.palette;
-  if (h < 1.2) return P.sand;
   // Petak sawah: pola kotak dari noise.
   const patch = smoothNoise2(Math.floor(x / 260) * 1.7 + 11, Math.floor(z / 260) * 1.7 + 5);
-  if (h < 14) return patch > 0 ? P.fieldA : P.fieldB;
-  if (h < 26) return P.hill;
-  return P.hillFar;
+  // Butir halus: variasi kecerahan per petak ~53 m (tekstur tanah).
+  // Amplitudo dijaga kecil (0.03): 0.05 membuat petak-petak kasar di shot 3.
+  const grain = hash2(Math.floor(x / 53), Math.floor(z / 53));
+  const bright = 1 + grain * 0.03;
+  const field = patch > 0 ? P.fieldA : P.fieldB;
+  let base;
+  if (h < 1.0) base = P.sand;
+  else if (h < 2.5) base = mixHex(P.sand, field, (h - 1.0) / 1.5);
+  else if (h < 14) base = field;
+  else if (h < 26) base = mixHex(field, P.hill, (h - 14) / 12);
+  else base = mixHex(P.hill, P.hillFar, Math.min(1, (h - 26) / 14));
+  return shadeHex(base, bright);
 }
 
 // Daftar cincin dunia (salinan CFG + status).

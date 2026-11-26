@@ -20,20 +20,22 @@ export function poseForShot(n) {
     return { plane, rings, ...base, message: 'W / ↑ THROTTLE — LEPAS LANDAS', submessage: 'Tembus 6 cincin, lalu mendarat kembali' };
   }
   if (n === 2) {
-    // MANUVER — bank 20° menuju cincin 2, di atas laut.
-    plane.x = 350;
-    plane.z = -1150;
-    plane.alt = 150;
-    plane.heading = 0.42; // belok kanan menuju cincin 2
+    // MANUVER — bank 20° menuju cincin 6, di atas pulau utama; cincin DI
+    // TENGAH frame, landasan tampak di kejauhan. (v1: cincin 2 di tepi frame
+    // di atas laut + pita diagonal gelap — diperbaiki di v2.)
+    plane.x = 600;
+    plane.z = 1200;
+    plane.alt = 135;
+    plane.heading = -0.588; // belok kiri menuju cincin 6 (400, 900)
     plane.bank = 0.35; // ~20°
     plane.pitch = 0.04;
     plane.speed = 128;
     plane.throttle = 68;
     plane.onGround = false;
     plane.fuel = 88;
-    plane.ringsPassed = 1;
-    plane.score = 100;
-    rings[0].passed = true;
+    plane.ringsPassed = 5;
+    plane.score = 500;
+    for (let i = 0; i < 5; i++) rings[i].passed = true;
     return { plane, rings, ...base, message: '', submessage: '' };
   }
   if (n === 3) {

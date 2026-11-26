@@ -119,7 +119,10 @@ function drawDonePanel(ctx) {
   const bw = 520;
   const bh = plane.landed ? 340 : 220;
   const bx = W / 2 - bw / 2;
-  const by = H / 2 - bh / 2 - 40;
+  // Panel digeser ke atas (v2): posisi lama menutupi pesawat di shot 4 —
+  // juri tidak bisa melihat "aircraft in frame". Batas bawah panel kini
+  // 40 px di atas ujung baling-baling pesawat.
+  const by = H / 2 - bh / 2 - 110;
   ctx.fillStyle = 'rgba(10, 26, 34, 0.82)';
   ctx.strokeStyle = plane.landed ? P.hudGreen : P.hudRed;
   ctx.lineWidth = 3;

@@ -65,9 +65,11 @@ Gagal kapan saja: bahan bakar habis, menabrak terrain, atau mendarat kasar.
 
 ## Screenshot (4 momen, `?shot=1..4`, render deterministik dari kode game)
 1. Start — di landasan, mesin menyala, landasan lurus di depan, HUD lengkap.
-2. Bank 20° menuju cincin — cincin oranye di depan, laut & sawah di bawah.
+2. Bank 20° menuju cincin 6 — cincin oranye DI TENGAH frame, pulau hijau &
+   landasan di kejauhan di bawah. (v2: dulu cincin 2 di tepi frame di atas laut.)
 3. Approach — landasan di depan, ketinggian rendah, roda turun.
-4. Finish — touchdown / MISSION COMPLETE + panel skor.
+4. Finish — touchdown / MISSION COMPLETE + panel skor (panel di atas, pesawat
+   tetap terlihat penuh di bawahnya — v2).
 
 ## Yang sengaja tidak ada
 - Tanpa Three.js / engine (risiko ESM & file://), tanpa aset unduhan, tanpa

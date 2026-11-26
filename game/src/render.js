@@ -2,7 +2,7 @@
 // landasan, cincin, pohon, awan, pesawat (chase view) + efek.
 // Proyeksi: scale = focal / fwd; roll kamera global via rotate(-bank).
 import { CFG } from './config.js';
-import { groundHeight, groundColor } from './world.js';
+import { groundHeight, groundColor, mixHex } from './world.js';
 
 const FOCAL = 760;
 const TAU = Math.PI * 2;
@@ -146,7 +146,17 @@ function drawTerrain(ctx, plane, cam) {
       const bot = yBuf[sx];
       if (top < bot) {
         const nearRunway = Math.abs(wx - r.x) < r.width / 2 + 60 && Math.abs(wz - r.z) < r.length / 2 + 60;
-        ctx.fillStyle = h <= 0.5 ? (nearRunway ? P.sand : (fwd > 1400 ? P.seaDeep : P.sea)) : groundColor(h, wx, wz);
+        let col;
+        if (h <= 0.5) {
+          if (nearRunway) col = P.sand;
+          else {
+            // Laut membiru gelap GRADUAL dengan jarak — ambang keras fwd>1400
+            // dulu membuat pita diagonal gelap saat kamera bank (v1 shot 2).
+            const t = Math.min(1, Math.max(0, (fwd - 500) / 1500));
+            col = mixHex(P.sea, P.seaDeep, t);
+          }
+        } else col = groundColor(h, wx, wz);
+        ctx.fillStyle = col;
         ctx.fillRect(sx, top, 4, bot - top);
         // yBuf untuk kolom-kolom di strip ini.
         for (let k = 0; k < 4 && sx + k < W; k++) yBuf[sx + k] = top;
@@ -290,11 +300,19 @@ function drawPlane(ctx, plane, timeSec) {
   const P = CFG.palette;
   const cx = CFG.viewW / 2;
   const cy = 560;
-  const s = 1.0; // skala sprite
+  // Chase view dari belakang-atas (v2): hidung + baling-baling di ujung JAUH
+  // (atas sprite), ekor + stabilizer di ujung DEKAT (bawah sprite), sayap
+  // ber-dihedral naik ke ujung. v1 memakai denah tampak-atas (hidung & ekor
+  // tertukar) sehingga terbaca bukan chase view.
   ctx.save();
   ctx.translate(cx, cy);
   // Pesawat sedikit naik/turun mengikuti pitch (visual saja).
   ctx.translate(0, -plane.pitch * 120);
+  // Bayangan lembut di bawah sprite (kedalaman chase-view).
+  ctx.fillStyle = 'rgba(10, 26, 34, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(0, 92, 74, 10, 0, 0, TAU);
+  ctx.fill();
   // Bayangan pesawat di tanah saat rendah.
   if (plane.alt < 120 && !plane.onGround) {
     ctx.fillStyle = 'rgba(20, 40, 50, 0.25)';
@@ -302,112 +320,164 @@ function drawPlane(ctx, plane, timeSec) {
     ctx.ellipse(0, 150 + (120 - plane.alt), 46, 10, 0, 0, TAU);
     ctx.fill();
   }
-  // Sayap belakang (ekor horizontal).
-  ctx.fillStyle = P.planeRed;
+  // --- baling-baling: cakram vertikal di hidung (ujung jauh, atas sprite) ---
+  const spin = 0.25 + (plane.throttle / 100) * 0.75;
+  const propGrad = ctx.createRadialGradient(0, -56, 2, 0, -56, 30);
+  propGrad.addColorStop(0, `rgba(43, 43, 43, ${0.35 + spin * 0.3})`);
+  propGrad.addColorStop(0.7, `rgba(43, 43, 43, ${0.12 + spin * 0.12})`);
+  propGrad.addColorStop(1, 'rgba(43, 43, 43, 0)');
+  ctx.fillStyle = propGrad;
   ctx.beginPath();
-  ctx.moveTo(-16, -46);
-  ctx.lineTo(-64, -58);
-  ctx.lineTo(-64, -46);
-  ctx.lineTo(-16, -38);
+  ctx.ellipse(0, -56, 26, 30, 0, 0, TAU);
+  ctx.fill();
+  // --- sayap utama: dihedral naik ke ujung; sisi bawah lebih gelap ---
+  ctx.fillStyle = '#d9c9a8'; // sisi bawah sayap (bayangan)
+  ctx.beginPath();
+  ctx.moveTo(-16, 10);
+  ctx.lineTo(-118, -18);
+  ctx.lineTo(-118, -8);
+  ctx.lineTo(-16, 20);
   ctx.closePath();
   ctx.fill();
   ctx.beginPath();
-  ctx.moveTo(16, -46);
-  ctx.lineTo(64, -58);
-  ctx.lineTo(64, -46);
-  ctx.lineTo(16, -38);
+  ctx.moveTo(16, 10);
+  ctx.lineTo(118, -18);
+  ctx.lineTo(118, -8);
+  ctx.lineTo(16, 20);
   ctx.closePath();
   ctx.fill();
-  // Sayap utama.
-  ctx.fillStyle = P.planeCream;
+  ctx.fillStyle = P.planeCream; // sisi atas sayap (terang)
   ctx.beginPath();
-  ctx.moveTo(-14, 6);
-  ctx.lineTo(-118, -16);
-  ctx.lineTo(-118, 4);
-  ctx.lineTo(-14, 22);
+  ctx.moveTo(-16, 2);
+  ctx.lineTo(-118, -26);
+  ctx.lineTo(-118, -18);
+  ctx.lineTo(-16, 10);
   ctx.closePath();
   ctx.fill();
   ctx.beginPath();
-  ctx.moveTo(14, 6);
-  ctx.lineTo(118, -16);
-  ctx.lineTo(118, 4);
-  ctx.lineTo(14, 22);
+  ctx.moveTo(16, 2);
+  ctx.lineTo(118, -26);
+  ctx.lineTo(118, -18);
+  ctx.lineTo(16, 10);
   ctx.closePath();
   ctx.fill();
   // Ujung sayap merah.
   ctx.fillStyle = P.planeRed;
-  ctx.fillRect(-118, -16, 10, 20);
-  ctx.fillRect(108, -16, 10, 20);
-  // Badan pesawat (tampak belakang): membesar ke arah bawah (dekat kamera).
+  ctx.beginPath();
+  ctx.moveTo(-118, -26);
+  ctx.lineTo(-108, -24);
+  ctx.lineTo(-108, -8);
+  ctx.lineTo(-118, -8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(118, -26);
+  ctx.lineTo(108, -24);
+  ctx.lineTo(108, -8);
+  ctx.lineTo(118, -8);
+  ctx.closePath();
+  ctx.fill();
+  // --- badan: pendek & melebar ke ekor (dekat kamera), meruncing ke hidung ---
   ctx.fillStyle = P.planeCream;
   ctx.beginPath();
-  ctx.moveTo(-20, -58);
-  ctx.quadraticCurveTo(-26, -10, -24, 34);
-  ctx.quadraticCurveTo(-24, 52, 0, 54);
-  ctx.quadraticCurveTo(24, 52, 24, 34);
-  ctx.quadraticCurveTo(26, -10, 20, -58);
-  ctx.quadraticCurveTo(0, -68, -20, -58);
+  ctx.moveTo(-9, -56);
+  ctx.quadraticCurveTo(-16, -20, -20, 22);
+  ctx.quadraticCurveTo(-22, 44, -14, 52);
+  ctx.quadraticCurveTo(0, 58, 14, 52);
+  ctx.quadraticCurveTo(22, 44, 20, 22);
+  ctx.quadraticCurveTo(16, -20, 9, -56);
+  ctx.quadraticCurveTo(0, -62, -9, -56);
   ctx.closePath();
   ctx.fill();
-  // Garis punggung merah.
-  ctx.fillStyle = P.planeRed;
+  // Sisi kanan badan lebih gelap (matahari senja dari barat = kiri).
+  ctx.fillStyle = 'rgba(120, 84, 48, 0.28)';
   ctx.beginPath();
-  ctx.moveTo(-3, -58);
-  ctx.lineTo(3, -58);
-  ctx.lineTo(4, 40);
-  ctx.lineTo(-4, 40);
+  ctx.moveTo(0, -58);
+  ctx.quadraticCurveTo(14, -20, 18, 22);
+  ctx.quadraticCurveTo(20, 44, 13, 52);
+  ctx.quadraticCurveTo(4, 56, 0, 56);
   ctx.closePath();
   ctx.fill();
-  // Sirip ekor vertikal.
+  // Garis punggung merah (dari ekor ke kanopi).
   ctx.fillStyle = P.planeRed;
   ctx.beginPath();
-  ctx.moveTo(-8, -56);
-  ctx.lineTo(0, -92);
-  ctx.lineTo(8, -56);
+  ctx.moveTo(-3, 50);
+  ctx.lineTo(3, 50);
+  ctx.lineTo(3, -6);
+  ctx.lineTo(-3, -6);
   ctx.closePath();
   ctx.fill();
   // Kanopi (jendela kokpit, mengkilap).
   ctx.fillStyle = '#274b5f';
   ctx.beginPath();
-  ctx.ellipse(0, -30, 13, 17, 0, 0, TAU);
+  ctx.ellipse(0, -22, 12, 15, 0, 0, TAU);
   ctx.fill();
   ctx.fillStyle = 'rgba(245, 234, 214, 0.65)';
   ctx.beginPath();
-  ctx.ellipse(-4, -36, 4, 6, -0.4, 0, TAU);
+  ctx.ellipse(-4, -27, 4, 6, -0.4, 0, TAU);
   ctx.fill();
-  // Baling-baling: cakram blur di belakang (efek putar).
-  const spin = 0.25 + (plane.throttle / 100) * 0.75;
-  ctx.fillStyle = `rgba(43, 43, 43, ${0.25 + spin * 0.35})`;
+  // Spinner (kerucut hidung) — di atas badan.
+  ctx.fillStyle = P.planeRed;
   ctx.beginPath();
-  ctx.ellipse(0, 56, 30, 7, 0, 0, TAU);
+  ctx.arc(0, -56, 5, 0, TAU);
   ctx.fill();
-  // Lampu navigasi: merah kiri, hijau kanan, putih ekor berkedip.
+  // --- ekor (paling dekat kamera, bawah sprite): stabilizer + sirip ---
+  ctx.fillStyle = P.planeRed;
+  ctx.beginPath();
+  ctx.moveTo(-14, 40);
+  ctx.lineTo(-78, 28);
+  ctx.lineTo(-78, 38);
+  ctx.lineTo(-14, 48);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(14, 40);
+  ctx.lineTo(78, 28);
+  ctx.lineTo(78, 38);
+  ctx.lineTo(14, 48);
+  ctx.closePath();
+  ctx.fill();
+  // Sirip vertikal: segitiga merah naik dari ekor (terlihat dari belakang).
+  ctx.fillStyle = P.planeRed;
+  ctx.beginPath();
+  ctx.moveTo(-9, 46);
+  ctx.lineTo(0, 2);
+  ctx.lineTo(9, 46);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = P.planeCream;
+  ctx.beginPath();
+  ctx.moveTo(-3, 40);
+  ctx.lineTo(0, 14);
+  ctx.lineTo(3, 40);
+  ctx.closePath();
+  ctx.fill();
+  // Lampu navigasi: merah kiri, hijau kanan (ujung sayap), strobo putih ekor.
   ctx.fillStyle = '#ff4d4d';
   ctx.beginPath();
-  ctx.arc(-118, -6, 4, 0, TAU);
+  ctx.arc(-118, -17, 4, 0, TAU);
   ctx.fill();
   ctx.fillStyle = '#37e07a';
   ctx.beginPath();
-  ctx.arc(118, -6, 4, 0, TAU);
+  ctx.arc(118, -17, 4, 0, TAU);
   ctx.fill();
   if (Math.sin(timeSec * 4) > 0) {
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(0, -92, 3.5, 0, TAU);
+    ctx.arc(0, 54, 3.5, 0, TAU);
     ctx.fill();
   }
-  // Roda pendarat (turun saat gearDown).
+  // Roda pendarat (turun saat gearDown) — di bawah badan, dekat ekor.
   if (plane.gearDown) {
     ctx.fillStyle = P.planeDark;
-    ctx.fillRect(-16, 54, 6, 14);
-    ctx.fillRect(10, 54, 6, 14);
+    ctx.fillRect(-16, 52, 6, 14);
+    ctx.fillRect(10, 52, 6, 14);
     ctx.beginPath();
-    ctx.arc(-13, 70, 6, 0, TAU);
-    ctx.arc(13, 70, 6, 0, TAU);
+    ctx.arc(-13, 68, 6, 0, TAU);
+    ctx.arc(13, 68, 6, 0, TAU);
     ctx.fill();
   }
   ctx.restore();
-  void s;
 }
 
 function drawEffects(ctx, plane, dt) {
